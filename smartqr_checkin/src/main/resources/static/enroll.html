@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <title>Registration | Smart QR</title>
+
+    <style>
+
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
+        .card { background: white; padding: 40px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); width: 100%; max-width: 400px; }
+
+        p { text-align: center; color: #666; margin-bottom: 25px; }
+
+        input { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; font-size: 16px; }
+
+        <p>Register below to receive your ticket QR via email.</p>
+        button:disabled { background: #ccc; cursor: not-allowed; }
+
+        <button onclick="register()">Enroll Now</button>
+
+        .deadline-note { font-size: 13px; color: #555; text-align: center; margin-bottom: 16px; }
+
+        .closed-banner { background: #fdeaea; color: #c0392b; padding: 12px; border-radius: 8px; text-align: center; font-size: 14px; margin-bottom: 16px; }
+        async function register() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const eventId = urlParams.get('eventId') || 1;
+            
+
+            const deadlineWrap = document.getElementById('deadline-wrap');
+
+            const closedBanner = document.getElementById('closed-banner');
+
+            const btn = document.getElementById('enroll-btn');
+
+            const nameInput = document.getElementById('name');
+
+                const res = await fetch(`http://localhost:8080/api/public/events/${eventId}/enroll`, {
+
+
+
+            try {
+
+                const res = await fetch(`${base}/api/public/events/${eventId}`);
+
+                const data = await res.json();
+
+                if (!res.ok) {
+                    // FIXED: Only redirect if data.redirectUrl is provided and not empty
+
+                    titleEl.innerText = data.error || 'Could not load event.';
+
+                    btn.disabled = true;
+
+                    nameInput.disabled = true;
+
+                    emailInput.disabled = true;
+
+                    return;
+
+                }
+
+                titleEl.innerText = data.title;
+                if (data.enrollmentDeadline) {
+
+                    const end = new Date(data.enrollmentDeadline);
+
+                    deadlineWrap.style.display = 'block';
+
+                    deadlineWrap.innerText = 'Enrollment closes: ' + end.toLocaleString();
+
+                }
+
+                const closed = data.enrollmentDeadline && new Date() > new Date(data.enrollmentDeadline);
+
+                if (closed) {
+
+                    closedBanner.style.display = 'block';
+
+                    btn.disabled = true;
+
+                    nameInput.disabled = true;
+
+                    emailInput.disabled = true;
+
+                    document.getElementById('event-blurb').innerText = '';
+
+                }
+
+            } catch (e) {
+
+                titleEl.innerText = 'Could not load event details.';
+
+            }
+
+        }
+
+
+
+        loadEvent();
+
+
+
+        async function register() {
+
+            const payload = {
+
+                fullName: document.getElementById('name').value,
+
+                email: document.getElementById('email').value
+
+            };
+
+
+
+            const msgDiv = document.getElementById('msg');
+
+            msgDiv.innerText = "Registering...";
+
+
+
+            try {
+
+                const res = await fetch(`${base}/api/public/events/${eventId}/enroll`, {
+
+                    method: 'POST',
+
+                    headers: { 'Content-Type': 'application/json' },
+
+                    body: JSON.stringify(payload)
+
+                });
+
+
+
+                const data = await res.json();
+
+                if (res.ok) {
+
+                    msgDiv.style.color = "green";
+
+                    msgDiv.innerText = "Success! Check your email for the ticket.";
+
+                    
+
+                    if (data.redirectUrl && data.redirectUrl.trim() !== "") {
+
+                        setTimeout(() => { window.location.href = data.redirectUrl; }, 2000);
+
+                    }
+
+                } else {
+
+                    msgDiv.style.color = "red";
+
+                    msgDiv.innerText = data.error || "Enrollment failed.";
+
+                }
+
+            } catch (err) {
+
+                msgDiv.innerText = "Server error. Check connection.";
+
+            }
+
+        }
+
+    </script>
+
+</body>
+
+</html>
+

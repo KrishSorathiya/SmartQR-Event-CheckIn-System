@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Entry Scanner | Admin</title>
+    <!-- Include the HTML5 QR Code Scanner Library -->
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <style>
+        body { font-family: sans-serif; background: #1a1a1a; color: white; text-align: center; padding: 20px; margin: 0; }
+        .nav { text-align: left; margin-bottom: 20px; }
+        .nav a { color: #3498db; text-decoration: none; font-weight: bold; }
+        
+        .scanner-wrapper { max-width: 600px; margin: 0 auto; }
+        
+        /* Camera UI Customization */
+        #reader { width: 100%; max-width: 500px; margin: 0 auto 20px auto; border-radius: 12px; overflow: hidden; border: 2px solid #333; background: #222; }
+        #reader button { background: #3498db; color: white; border: none; padding: 10px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; margin: 5px; }
+        #reader button:hover { background: #2980b9; }
+        #reader select { padding: 8px; border-radius: 5px; margin-bottom: 10px; background: #333; color: white; border: 1px solid #555; }
+        #reader a { color: #3498db; }
+        
+        .manual-input-section { margin-top: 30px; border-top: 1px solid #333; padding-top: 30px; }
+        input { width: 100%; padding: 15px; font-size: 20px; border-radius: 12px; border: none; background: #333; color: #2ecc71; text-align: center; outline: none; box-sizing: border-box; }
+        
+        #status { margin-top: 20px; padding: 20px; border-radius: 15px; font-size: 24px; font-weight: bold; display: none; word-break: break-word; }
+        .valid { background: rgba(46, 204, 113, 0.2); color: #2ecc71; border: 2px solid #2ecc71; }
+        .invalid { background: rgba(231, 76, 60, 0.2); color: #e74c3c; border: 2px solid #e74c3c; }
+        .processing { background: rgba(52, 152, 219, 0.2); color: #3498db; border: 2px solid #3498db; }
+    </style>
+</head>
+<body>
+    <div class="nav"><a href="admin-dashboard.html">⬅️ Back to Dashboard</a></div>
+    
+    <div class="scanner-wrapper">
+        <h1 style="color: #f1c40f; margin-bottom: 5px;">DOOR SCANNER</h1>
+        <p style="color: #aaa; margin-bottom: 30px;">Point your camera at the ticket, or use a USB scanner.</p>
+        
+        <!-- Camera Scanner Container -->
+        <div id="reader"></div>
+        
+        <!-- Status Display -->
+        <div id="status"></div>
+
+        <!-- Manual / USB Scanner Fallback -->
+        <div class="manual-input-section">
+            <p style="color: #666; font-size: 14px;">USB Scanner / Manual Entry</p>
+            <input type="text" id="scanInput" placeholder="Awaiting manual scan...">
+        </div>
+    </div>
+
+    <script>
+        const token = localStorage.getItem('adminToken');
+        if (!token) window.location.href = "admin-login.html";
+
+        const input = document.getElementById('scanInput');
+        const status = document.getElementById('status');
+        
+        // Cooldown mechanism to prevent rapid-fire scanning of the same code
+        let isProcessing = false;
+        let lastScannedCode = "";
+
+        // --- 1. USB / Manual Scanner Logic ---
+        input.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                processTicket(input.value);
+                input.value = "";
+            }
+        });
+
+        // --- 2. Camera Scanner Logic ---
+        function onScanSuccess(decodedText, decodedResult) {
+            // If we are currently processing a ticket, or if we just scanned this exact ticket 1 second ago, ignore it.
+            if (isProcessing || decodedText === lastScannedCode) {
+                return; 
+            }
+            
+            console.log(`Scan matched: ${decodedText}`);
+            
+            // Beep sound for feedback (optional but helpful for volunteers)
+            try { navigator.vibrate(200); } catch(e) {}
+            
+            processTicket(decodedText);
+        }
+
+        function onScanFailure(error) {
+            // The scanner constantly throws "failures" when it doesn't see a QR code. 
+            // We ignore these safely.
+        }
+
+        // Initialize the camera scanner
+        let html5QrcodeScanner = new Html5QrcodeScanner(
+            "reader",
+            { fps: 10, qrbox: { width: 250, height: 250 } },
+            /* verbose= */ false
+        );
+        html5QrcodeScanner.render(onScanSuccess, onScanFailure);
+
+
+        // --- 3. Core Processing Logic ---
+        async function processTicket(payload) {
+            if (!payload.trim()) return;
+            
+            isProcessing = true;
+            lastScannedCode = payload;
+            
+            status.style.display = "block";
+            status.className = "processing";
+            status.innerText = "Verifying Ticket...";
+
+            try {
+                const res = await fetch(`http://localhost:8080/api/admin/scan-ticket?ticketPayload=${encodeURIComponent(payload)}`, {
+                    method: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+
+                const msg = await res.text();
+                if (res.ok) {
+                    status.className = "valid";
+                    status.innerText = "✅ VALID: " + msg;
+                } else {
+                    status.className = "invalid";
+                    status.innerText = "❌ REJECTED: " + msg;
+                }
+            } catch (err) {
+                status.className = "invalid";
+                status.innerText = "⚠️ Connection Error with Server";
+            }
+            
+            // Refocus manual input just in case
+            input.focus();
+            
+            // Cooldown: Allow the same QR code to be scanned again after 3 seconds,
+            // and open the gate for the next completely different QR code after 1 second.
+            setTimeout(() => { isProcessing = false; }, 1000);
+            setTimeout(() => { lastScannedCode = ""; }, 3000);
+        }
+
+        // Keep focus on manual input if they click outside the camera
+        document.addEventListener('click', (e) => {
+            if (!document.getElementById('reader').contains(e.target)) {
+                input.focus();
+            }
+        });
+    </script>
+</body>
+</html>
