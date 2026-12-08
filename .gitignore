@@ -1,0 +1,133 @@
+# ==========================================
+# Environment & Secret Files
+# ==========================================
+.env
+.env.*
+*.env
+!.env.example
+!.env.*.example
+*.local
+*.secret
+
+# ==========================================
+# Spring Boot Local / Secret Configs
+# (Safe templates like application.properties.example and env-var-only application.properties remain tracked)
+# ==========================================
+application-local.*
+application-dev.*
+application-prod.*
+application-secret*.*
+*secrets*.properties
+*secrets*.yml
+*secrets*.yaml
+config/local/
+
+# ==========================================
+# Private Keys, Certificates & Keystores
+# ==========================================
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.truststore
+*.crt
+*.cer
+*.der
+*.ppk
+id_rsa*
+id_ed25519*
+
+# ==========================================
+# Cloud, Firebase & Service Account Credentials
+# ==========================================
+*firebase*adminsdk*.json
+*service-account*.json
+*serviceAccount*.json
+google-services.json
+GoogleService-Info.plist
+credentials.json
+.aws/
+.gcp/
+
+# ==========================================
+# Docker Secrets & Local Overrides
+# ==========================================
+.docker/secrets/
+docker-compose.override.yml
+
+# ==========================================
+# Database Dumps, Backups & Local DB Files
+# (Preserves Flyway/Liquibase SQL migration scripts)
+# ==========================================
+*.sql
+!**/db/migration/**/*.sql
+!**/migrations/**/*.sql
+*.dump
+*.bak
+*.sqlite
+*.sqlite3
+*.db
+*.ibd
+*.frm
+*.myd
+*.myi
+mysql-data/
+db_data/
+
+# ==========================================
+# Logs & Temporary Files
+# ==========================================
+logs/
+*.log
+*.log.*
+tmp/
+temp/
+*.tmp
+*.swp
+*.swo
+*~
+
+# ==========================================
+# Java / Maven Build Artifacts
+# (Preserves pom.xml, mvnw, mvnw.cmd, maven-wrapper.properties)
+# ==========================================
+target/
+**/target/
+.mvn/wrapper/maven-wrapper.jar
+**/.mvn/wrapper/maven-wrapper.jar
+*.jar
+*.war
+*.ear
+*.class
+hs_err_pid*
+
+# ==========================================
+# Node / React / Vite Build Artifacts
+# (Preserves package.json and package-lock.json)
+# ==========================================
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# ==========================================
+# IDE & OS Files
+# ==========================================
+.idea/
+**/.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+.settings/
+.classpath
+.project
+.DS_Store
+Thumbs.db
+Desktop.ini
