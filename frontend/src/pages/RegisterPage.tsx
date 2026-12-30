@@ -20,7 +20,10 @@ const registerSchema = z
       .min(3, 'Username must be at least 3 characters')
       .max(50, 'Username must be under 50 characters'),
     email: z.string().trim().email('Enter a valid email address'),
-    password: z.string().min(6, 'Password must be at least 6 characters'),
+    password: z
+      .string()
+      .min(8, 'Password must be at least 8 characters')
+      .max(72, 'Password must be 72 characters or fewer'),
     confirmPassword: z.string().min(1, 'Please confirm your password'),
   })
   .refine((data) => data.password === data.confirmPassword, {
@@ -122,7 +125,7 @@ export function RegisterPage() {
                 label="Password"
                 type="password"
                 autoComplete="new-password"
-                placeholder="At least 6 characters"
+                placeholder="At least 8 characters"
                 required
                 error={errors.password?.message}
                 {...register('password')}

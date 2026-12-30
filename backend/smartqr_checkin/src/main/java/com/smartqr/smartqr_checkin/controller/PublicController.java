@@ -1,7 +1,8 @@
 package com.smartqr.smartqr_checkin.controller;
 
-import com.smartqr.smartqr_checkin.Entity.Attendee;
+import com.smartqr.smartqr_checkin.dto.EnrollRequest;
 import com.smartqr.smartqr_checkin.service.EventService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -15,15 +16,16 @@ public class PublicController {
     @Autowired
     private EventService eventService;
 
-    // POST /api/public/events/{eventId}/enroll
-    // No authentication required — attendee enrolls and receives QR ticket by email
+    // GET /api/public/health — Container / platform liveness check
+    @GetMapping("/health")
+    public ResponseEntity<Map<String, String>> health() {
+        return ResponseEntity.ok(Map.of("status", "ok"));
+    }
+
+    // POST /api/public/events/{eventId}/enroll — Public attendee enrollment
     @PostMapping("/events/{eventId}/enroll")
-    public ResponseEntity<?> enroll(@PathVariable Long eventId, @RequestBody Attendee attendee) {
-        try {
-            Map<String, String> response = eventService.enrollAttendee(eventId, attendee);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
+    public ResponseEntity<Map<String, String>> enroll(@PathVariable Long eventId,
+                                                      @Valid @RequestBody EnrollRequest request) {
+        return ResponseEntity.ok(eventService.enrollAttendee(eventId, request));
     }
 }

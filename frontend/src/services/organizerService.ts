@@ -63,10 +63,11 @@ export const organizerService = {
   },
 
   async scanTicket(ticketPayload: string): Promise<string> {
-    const { data } = await apiClient.post<string>('/api/organizer/scan-ticket', null, {
-      params: { ticketPayload },
-      responseType: 'text',
-    });
+    const { data } = await apiClient.post<string>(
+      '/api/organizer/scan-ticket',
+      { ticketPayload },
+      { responseType: 'text' },
+    );
     return data;
   },
 };

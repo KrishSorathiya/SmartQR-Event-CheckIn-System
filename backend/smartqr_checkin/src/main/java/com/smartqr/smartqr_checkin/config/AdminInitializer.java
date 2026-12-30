@@ -2,14 +2,20 @@ package com.smartqr.smartqr_checkin.config;
 
 import com.smartqr.smartqr_checkin.Entity.User;
 import com.smartqr.smartqr_checkin.repository.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.util.Locale;
+
 @Configuration
 public class AdminInitializer {
+
+    private static final Logger log = LoggerFactory.getLogger(AdminInitializer.class);
 
     @Bean
     CommandLineRunner initAdmin(UserRepository userRepository,
@@ -19,22 +25,32 @@ public class AdminInitializer {
                                 @Value("${app.admin.password:}") String adminPassword) {
         return args -> {
             if (adminUsername.isBlank() || adminEmail.isBlank() || adminPassword.isBlank()) {
-                System.out.println("Skipping default admin seed: ADMIN_USERNAME, ADMIN_EMAIL, and ADMIN_PASSWORD are not all set.");
+                log.info("Skipping default admin seed: ADMIN_USERNAME, ADMIN_EMAIL, and ADMIN_PASSWORD are not all set.");
                 return;
             }
 
-            if (userRepository.findByEmail(adminEmail).isEmpty()
-                    && userRepository.findByUsername(adminUsername).isEmpty()) {
+            if (adminPassword.length() < 8 || adminPassword.length() > 72) {
+                throw new IllegalStateException("ADMIN_PASSWORD must be between 8 and 72 characters.");
+            }
+            if (adminPassword.length() < 12) {
+                log.warn("ADMIN_PASSWORD is shorter than 12 characters; consider using a stronger passphrase.");
+            }
+
+            String normalizedUsername = adminUsername.trim();
+            String normalizedEmail = adminEmail.trim().toLowerCase(Locale.ROOT);
+
+            if (userRepository.findByEmail(normalizedEmail).isEmpty()
+                    && userRepository.findByUsername(normalizedUsername).isEmpty()) {
                 User admin = new User();
-                admin.setUsername(adminUsername);
-                admin.setEmail(adminEmail);
+                admin.setUsername(normalizedUsername);
+                admin.setEmail(normalizedEmail);
                 admin.setPassword(passwordEncoder.encode(adminPassword));
                 admin.setRole("ROLE_ADMIN");
 
                 userRepository.save(admin);
-                System.out.println("Default admin account initialized.");
+                log.info("Default admin account initialized.");
             } else {
-                System.out.println("Admin account already exists.");
+                log.info("Admin account already exists; skipping seed.");
             }
         };
     }

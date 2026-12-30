@@ -3,11 +3,18 @@ package com.smartqr.smartqr_checkin.service;
 import com.smartqr.smartqr_checkin.Entity.Attendee;
 import com.smartqr.smartqr_checkin.Entity.Event;
 import com.smartqr.smartqr_checkin.Entity.User;
+import com.smartqr.smartqr_checkin.dto.AttendeeResponse;
+import com.smartqr.smartqr_checkin.dto.EnrollRequest;
+import com.smartqr.smartqr_checkin.dto.EventRequest;
+import com.smartqr.smartqr_checkin.dto.EventResponse;
+import com.smartqr.smartqr_checkin.dto.UserResponse;
+import com.smartqr.smartqr_checkin.exception.ApiException;
 import com.smartqr.smartqr_checkin.repository.AttendeeRepository;
 import com.smartqr.smartqr_checkin.repository.EventRepository;
 import com.smartqr.smartqr_checkin.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,6 +22,7 @@ import java.net.URI;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -36,123 +44,165 @@ public class EventService {
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
 
+    // Default false so unverified callers cannot read another person's QR ticket from the HTTP response.
+    @Value("${app.enrollment.return-ticket-in-response:false}")
+    private boolean returnTicketInResponse;
+
     private User getOrganizerByUsername(String username) {
         return userRepository.findByUsername(username)
-                .orElseThrow(() -> new RuntimeException("Organizer not found."));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Organizer not found."));
     }
 
     private Event getOwnedEvent(Long eventId, String username) {
         User organizer = getOrganizerByUsername(username);
         return eventRepository.findByIdAndOrganizerId(eventId, organizer.getId())
-                .orElseThrow(() -> new RuntimeException("Event not found or you do not own this event."));
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.NOT_FOUND,
+                        "Event not found or you do not have permission to access it."
+                ));
     }
 
-    private void validateRedirectUrl(String redirectUrl) {
+    private Event requireEvent(Long eventId) {
+        return eventRepository.findById(eventId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Event not found."));
+    }
+
+    private String normalizeAndValidateRedirectUrl(String redirectUrl) {
         if (redirectUrl == null || redirectUrl.isBlank()) {
-            return;
+            return null;
         }
+        String trimmed = redirectUrl.trim();
         try {
-            URI uri = URI.create(redirectUrl.trim());
+            URI uri = URI.create(trimmed);
             String scheme = uri.getScheme();
+            String host = uri.getHost();
             if (scheme == null || (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https"))) {
-                throw new RuntimeException("Redirect URL must start with http:// or https://.");
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Redirect URL must start with http:// or https://.");
             }
+            if (host == null || host.isBlank() || uri.getUserInfo() != null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Redirect URL is invalid.");
+            }
+            return trimmed;
         } catch (IllegalArgumentException e) {
-            throw new RuntimeException("Redirect URL is invalid.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Redirect URL is invalid.");
         }
+    }
+
+    // ─── ORGANIZER: PROFILE ──────────────────────────────────────────────────
+
+    @Transactional(readOnly = true)
+    public UserResponse getProfile(String username) {
+        return UserResponse.from(getOrganizerByUsername(username));
     }
 
     // ─── ORGANIZER: EVENT CRUD ────────────────────────────────────────────────
 
-    public Event createEvent(Event event, String username) {
+    @Transactional
+    public EventResponse createEvent(EventRequest request, String username) {
         User organizer = getOrganizerByUsername(username);
-        validateRedirectUrl(event.getRedirectUrl());
+        String validatedRedirect = normalizeAndValidateRedirectUrl(request.redirectUrl());
 
-        event.setId(null);
+        Event event = new Event();
+        event.setTitle(request.title().trim());
+        event.setDescription(request.description() != null ? request.description().trim() : null);
+        event.setVenue(request.venue().trim());
+        event.setEventDate(request.eventDate());
+        event.setRedirectUrl(validatedRedirect);
         event.setOrganizer(organizer);
 
-        // Initial save to get the generated ID
         Event savedEvent = eventRepository.save(event);
 
-        // Build the public registration link using the configured base URL
         String normalizedBaseUrl = baseUrl.replaceAll("/+$", "");
         savedEvent.setRegistrationUrl(
                 normalizedBaseUrl + "/api/public/events/" + savedEvent.getId() + "/enroll"
         );
 
-        return eventRepository.save(savedEvent);
+        return EventResponse.from(eventRepository.save(savedEvent));
     }
 
-    public Event updateEvent(Long eventId, Event updatedEvent, String username) {
+    @Transactional
+    public EventResponse updateEvent(Long eventId, EventRequest request, String username) {
         Event event = getOwnedEvent(eventId, username);
-        validateRedirectUrl(updatedEvent.getRedirectUrl());
+        String validatedRedirect = normalizeAndValidateRedirectUrl(request.redirectUrl());
 
-        event.setTitle(updatedEvent.getTitle());
-        event.setDescription(updatedEvent.getDescription());
-        event.setVenue(updatedEvent.getVenue());
-        event.setEventDate(updatedEvent.getEventDate());
-        event.setRedirectUrl(updatedEvent.getRedirectUrl());
+        event.setTitle(request.title().trim());
+        event.setDescription(request.description() != null ? request.description().trim() : null);
+        event.setVenue(request.venue().trim());
+        event.setEventDate(request.eventDate());
+        event.setRedirectUrl(validatedRedirect);
 
-        return eventRepository.save(event);
+        return EventResponse.from(eventRepository.save(event));
     }
 
+    @Transactional
     public String deleteOwnEvent(Long eventId, String username) {
         Event event = getOwnedEvent(eventId, username);
         eventRepository.delete(event);
         return "Event deleted successfully.";
     }
 
-    public List<Event> getMyEvents(String username) {
+    @Transactional(readOnly = true)
+    public List<EventResponse> getMyEvents(String username) {
         User organizer = getOrganizerByUsername(username);
-        return eventRepository.findByOrganizerId(organizer.getId());
+        return eventRepository.findByOrganizerId(organizer.getId()).stream()
+                .map(EventResponse::from)
+                .toList();
     }
 
-    // ─── ORGANIZER: QR SCAN ───────────────────────────────────────────────────
+    // ─── ORGANIZER: QR SCAN (ATOMIC CHECK-IN) ─────────────────────────────────
 
     @Transactional
     public String verifyAndCheckInTicketForOrganizer(String ticketPayload, String username) {
+        String normalizedPayload = ticketPayload != null ? ticketPayload.trim() : "";
+        if (normalizedPayload.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Ticket payload is required.");
+        }
+
         User organizer = getOrganizerByUsername(username);
-        Attendee attendee = attendeeRepository.findByTicketPayload(ticketPayload)
-                .orElseThrow(() -> new RuntimeException("Invalid Ticket."));
+        Attendee attendee = attendeeRepository.findByTicketPayload(normalizedPayload)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Invalid Ticket."));
 
         if (!attendee.getEvent().getOrganizer().getId().equals(organizer.getId())) {
-            throw new RuntimeException("You do not have permission to scan tickets for this event.");
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "You do not have permission to scan tickets for this event."
+            );
         }
 
-        return markAttendeePresent(attendee);
-    }
-
-    @Transactional
-    public String verifyAndCheckInTicket(String ticketPayload) {
-        Attendee attendee = attendeeRepository.findByTicketPayload(ticketPayload)
-                .orElseThrow(() -> new RuntimeException("Invalid Ticket."));
-        return markAttendeePresent(attendee);
-    }
-
-    private String markAttendeePresent(Attendee attendee) {
         if (attendee.isPresent()) {
-            throw new RuntimeException("Ticket already scanned at " + attendee.getCheckInTime());
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "Ticket already scanned at " + attendee.getCheckInTime()
+            );
         }
 
-        attendee.setPresent(true);
-        attendee.setCheckInTime(LocalDateTime.now());
-        attendeeRepository.save(attendee);
+        int updated = attendeeRepository.markPresentIfNotAlready(attendee.getId(), LocalDateTime.now());
+        if (updated == 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "Ticket has already been scanned.");
+        }
 
         return "Access Granted: " + attendee.getFullName();
     }
 
     // ─── ORGANIZER: ATTENDEE VIEWS (SCOPED TO OWNER) ──────────────────────────
 
-    public List<Attendee> getAllAttendeesForOrganizer(Long eventId, String username) {
+    @Transactional(readOnly = true)
+    public List<AttendeeResponse> getAllAttendeesForOrganizer(Long eventId, String username) {
         getOwnedEvent(eventId, username);
-        return attendeeRepository.findByEventId(eventId);
+        return attendeeRepository.findByEventId(eventId).stream()
+                .map(AttendeeResponse::from)
+                .toList();
     }
 
-    public List<Attendee> getPresentAttendeesForOrganizer(Long eventId, String username) {
+    @Transactional(readOnly = true)
+    public List<AttendeeResponse> getPresentAttendeesForOrganizer(Long eventId, String username) {
         getOwnedEvent(eventId, username);
-        return attendeeRepository.findByEventIdAndIsPresentTrueOrderByCheckInTimeDesc(eventId);
+        return attendeeRepository.findByEventIdAndIsPresentTrueOrderByCheckInTimeDesc(eventId).stream()
+                .map(AttendeeResponse::from)
+                .toList();
     }
 
+    @Transactional(readOnly = true)
     public long getLiveAttendanceCountForOrganizer(Long eventId, String username) {
         getOwnedEvent(eventId, username);
         return attendeeRepository.countByEventIdAndIsPresentTrue(eventId);
@@ -160,47 +210,58 @@ public class EventService {
 
     // ─── ADMIN: ATTENDEE VIEWS ────────────────────────────────────────────────
 
-    public List<Attendee> getAllAttendees(Long eventId) {
-        return attendeeRepository.findByEventId(eventId);
+    @Transactional(readOnly = true)
+    public List<AttendeeResponse> getAllAttendees(Long eventId) {
+        requireEvent(eventId);
+        return attendeeRepository.findByEventId(eventId).stream()
+                .map(AttendeeResponse::from)
+                .toList();
     }
 
-    public List<Attendee> getPresentAttendees(Long eventId) {
-        return attendeeRepository.findByEventIdAndIsPresentTrueOrderByCheckInTimeDesc(eventId);
+    @Transactional(readOnly = true)
+    public List<AttendeeResponse> getPresentAttendees(Long eventId) {
+        requireEvent(eventId);
+        return attendeeRepository.findByEventIdAndIsPresentTrueOrderByCheckInTimeDesc(eventId).stream()
+                .map(AttendeeResponse::from)
+                .toList();
     }
 
+    @Transactional(readOnly = true)
     public long getLiveAttendanceCount(Long eventId) {
+        requireEvent(eventId);
         return attendeeRepository.countByEventIdAndIsPresentTrue(eventId);
     }
 
     // ─── PUBLIC: ATTENDEE ENROLLMENT ─────────────────────────────────────────
 
     @Transactional
-    public Map<String, String> enrollAttendee(Long eventId, Attendee attendee) {
-        Event event = eventRepository.findById(eventId)
-                .orElseThrow(() -> new RuntimeException("Event not found."));
+    public Map<String, String> enrollAttendee(Long eventId, EnrollRequest request) {
+        Event event = requireEvent(eventId);
 
-        String normalizedEmail = attendee.getEmail() != null ? attendee.getEmail().trim() : "";
-        String normalizedName = attendee.getFullName() != null ? attendee.getFullName().trim() : "";
-
-        if (normalizedName.isBlank() || normalizedEmail.isBlank()) {
-            throw new RuntimeException("Full name and email are required.");
+        if (event.getEventDate() != null && event.getEventDate().isBefore(LocalDateTime.now())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Enrollment is closed for past events.");
         }
+
+        String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
+        String normalizedName = request.fullName().trim();
 
         if (attendeeRepository.existsByEventIdAndEmail(eventId, normalizedEmail)) {
-            throw new RuntimeException("This email is already registered for this event.");
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "Unable to complete enrollment. Please check your details or email inbox."
+            );
         }
 
-        attendee.setId(null);
+        Attendee attendee = new Attendee();
         attendee.setFullName(normalizedName);
         attendee.setEmail(normalizedEmail);
         attendee.setPresent(false);
         attendee.setCheckInTime(null);
         attendee.setEvent(event);
-        attendee.setTicketPayload("TICKET-" + UUID.randomUUID().toString().toUpperCase());
+        attendee.setTicketPayload("TICKET-" + UUID.randomUUID().toString().toUpperCase(Locale.ROOT));
 
         attendeeRepository.save(attendee);
 
-        // Send QR ticket to attendee via email (async — does not delay response)
         emailService.sendTicketEmail(
                 attendee.getEmail(),
                 attendee.getFullName(),
@@ -210,7 +271,9 @@ public class EventService {
 
         Map<String, String> response = new HashMap<>();
         response.put("message", "Enrollment successful! Check your email for the QR ticket.");
-        response.put("ticketPayload", attendee.getTicketPayload());
+        if (returnTicketInResponse) {
+            response.put("ticketPayload", attendee.getTicketPayload());
+        }
         if (event.getRedirectUrl() != null && !event.getRedirectUrl().isBlank()) {
             response.put("redirectUrl", event.getRedirectUrl());
         }
@@ -219,32 +282,42 @@ public class EventService {
 
     // ─── ADMIN: EVENT MANAGEMENT ──────────────────────────────────────────────
 
-    public List<Event> getAllEvents() {
-        return eventRepository.findAll();
+    @Transactional(readOnly = true)
+    public List<EventResponse> getAllEvents() {
+        return eventRepository.findAll().stream()
+                .map(EventResponse::from)
+                .toList();
     }
 
-    public List<Event> getEventsByOrganizer(Long organizerId) {
-        return eventRepository.findByOrganizerId(organizerId);
+    @Transactional(readOnly = true)
+    public List<EventResponse> getEventsByOrganizer(Long organizerId) {
+        return eventRepository.findByOrganizerId(organizerId).stream()
+                .map(EventResponse::from)
+                .toList();
     }
 
+    @Transactional
     public String adminDeleteEvent(Long eventId) {
-        Event event = eventRepository.findById(eventId)
-                .orElseThrow(() -> new RuntimeException("Event not found."));
+        Event event = requireEvent(eventId);
         eventRepository.delete(event);
         return "Event deleted successfully.";
     }
 
     // ─── ADMIN: ORGANIZER MANAGEMENT ─────────────────────────────────────────
 
-    public List<User> getAllOrganizers() {
-        return userRepository.findByRole("ROLE_ORGANIZER");
+    @Transactional(readOnly = true)
+    public List<UserResponse> getAllOrganizers() {
+        return userRepository.findByRole("ROLE_ORGANIZER").stream()
+                .map(UserResponse::from)
+                .toList();
     }
 
+    @Transactional
     public String deleteOrganizer(Long organizerId) {
         User user = userRepository.findById(organizerId)
-                .orElseThrow(() -> new RuntimeException("Organizer not found."));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Organizer not found."));
         if ("ROLE_ADMIN".equals(user.getRole())) {
-            throw new RuntimeException("Admin accounts cannot be deleted via this endpoint.");
+            throw new ApiException(HttpStatus.FORBIDDEN, "Admin accounts cannot be deleted via this endpoint.");
         }
         userRepository.delete(user);
         return "Organizer and all associated events deleted successfully.";

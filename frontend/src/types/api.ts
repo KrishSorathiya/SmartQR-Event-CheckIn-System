@@ -1,9 +1,7 @@
 export type UserRole = 'ROLE_ADMIN' | 'ROLE_ORGANIZER';
 
 /**
- * Matches com.smartqr.smartqr_checkin.Entity.User
- * Note: Backend entity currently serializes `password` in some endpoints;
- * the frontend explicitly ignores it and never stores or renders it.
+ * Matches com.smartqr.smartqr_checkin.dto.UserResponse
  */
 export interface UserProfile {
   id: number;
@@ -15,7 +13,15 @@ export interface UserProfile {
 }
 
 /**
- * Matches com.smartqr.smartqr_checkin.Entity.Event
+ * Matches com.smartqr.smartqr_checkin.dto.OrganizerSummaryResponse
+ */
+export interface OrganizerSummary {
+  id: number;
+  username: string;
+}
+
+/**
+ * Matches com.smartqr.smartqr_checkin.dto.EventResponse
  */
 export interface EventItem {
   id: number;
@@ -25,7 +31,7 @@ export interface EventItem {
   eventDate: string;
   registrationUrl?: string | null;
   redirectUrl?: string | null;
-  organizer?: UserProfile | null;
+  organizer?: OrganizerSummary | null;
   createdAt?: string | null;
   updatedAt?: string | null;
 }
@@ -67,7 +73,7 @@ export interface EnrollPayload {
 
 export interface EnrollResponse {
   message: string;
-  ticketPayload: string;
+  ticketPayload?: string;
   redirectUrl?: string;
 }
 

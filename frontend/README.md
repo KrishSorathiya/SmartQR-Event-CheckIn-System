@@ -43,11 +43,12 @@ From `SmartQR-Event-CheckIn-System/smartqr_checkin`:
 ./mvnw spring-boot:run
 ```
 
-> **Important Backend Notes Observed in Source Code**:
-> 1. `pom.xml` targets Java 21 (`<java.version>21</java.version>`), and MySQL 8 must be running on port `3306`.
-> 2. `JwtService.java` injects `@Value("${jwt.secret}")` and `@Value("${jwt.expiration-ms}")`, whereas `application.properties` defines `app.jwt.secret` and `app.jwt.expiration-ms`. Pass `--jwt.secret=... --jwt.expiration-ms=3600000` at runtime or align the property keys in `application.properties`.
-> 3. `AdminInitializer.java` seeds the default admin with `role = "ADMIN"`, whereas `SecurityConfig.java` checks `hasAuthority("ROLE_ADMIN")` for `/api/admin/**`. Update `AdminInitializer.java` to `"ROLE_ADMIN"` so the seeded admin can access `/api/admin/**`.
-> 4. `SecurityConfig.java` does not configure CORS. In local development, Vite proxies `/api` to `http://localhost:8080` so no CORS configuration is needed. For cross-origin production hosting, configure `.cors(...)` in `SecurityConfig.java`.
+> **Backend Configuration Notes**:
+> 1. `pom.xml` targets Java 21 (`<java.version>21</java.version>`) and supports both PostgreSQL (Supabase) and MySQL 8.
+> 2. Provide `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, and a strong random `JWT_SECRET` (32+ bytes; generate via `openssl rand -base64 48`) through environment variables or an ignored `application-local.properties`.
+> 3. CORS origins are configured via `CORS_ALLOWED_ORIGINS` (defaults to `http://localhost:5173`).
+> 4. Initial admin seeding runs only when `ADMIN_USERNAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` (8–72 chars) are all set.
+> 5. For local development without SMTP, you can temporarily set `ENROLLMENT_RETURN_TICKET=true` so enrollment responses include `ticketPayload` for on-screen QR rendering; keep it `false` in production.
 
 ### 2. Start the Frontend
 
@@ -64,7 +65,9 @@ Open `http://localhost:5173`.
 ### Public & Auth
 - `POST /api/auth/register` — Organizer self-registration (`{ username, email, password }`, returns plain-text message)
 - `POST /api/auth/login` — Login (`{ username, password }`, returns plain-text JWT string)
-- `POST /api/public/events/{eventId}/enroll` — Public attendee enrollment (`{ fullName, email }`, returns `{ message, ticketPayload, redirectUrl? }`)
+- `POST /api/auth/logout` — Revokes active JWTs for the signed-in user (authenticated)
+- `GET /api/public/health` — Public health check
+- `POST /api/public/events/{eventId}/enroll` — Public attendee enrollment (`{ fullName, email }`, returns `{ message, ticketPayload?, redirectUrl? }`)
 
 ### Organizer (`ROLE_ORGANIZER`)
 - `GET /api/organizer/profile`
@@ -75,7 +78,7 @@ Open `http://localhost:5173`.
 - `GET /api/organizer/events/{eventId}/attendees`
 - `GET /api/organizer/events/{eventId}/attendees/present`
 - `GET /api/organizer/events/{eventId}/stats`
-- `POST /api/organizer/scan-ticket?ticketPayload=...`
+- `POST /api/organizer/scan-ticket` (JSON body `{ ticketPayload }`, returns plain-text confirmation)
 
 ### Admin (`ROLE_ADMIN`)
 - `GET /api/admin/organizers`

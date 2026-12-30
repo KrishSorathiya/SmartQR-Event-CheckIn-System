@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { organizerService } from '@/services/organizerService';
 import { extractErrorMessage } from '@/lib/apiClient';
-import { buildFrontendEnrollUrl, formatDateTime, isUpcomingEvent } from '@/lib/format';
+import { buildFrontendEnrollUrl, formatDateTime, getSafeExternalUrl, isUpcomingEvent } from '@/lib/format';
 import type { EventPayload } from '@/types/api';
 import { AppShell } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
@@ -180,11 +180,11 @@ export function OrganizerEventDetailPage() {
                         Post-Enrollment Redirect
                       </dt>
                       <dd className="mt-1 text-sm text-slate-600">
-                        {event.redirectUrl ? (
+                        {getSafeExternalUrl(event.redirectUrl) ? (
                           <a
-                            href={event.redirectUrl}
+                            href={getSafeExternalUrl(event.redirectUrl)!}
                             target="_blank"
-                            rel="noreferrer"
+                            rel="noreferrer noopener"
                             className="inline-flex items-center gap-1 text-brand-600 hover:underline break-all"
                           >
                             <span>{event.redirectUrl}</span>

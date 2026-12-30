@@ -42,6 +42,12 @@ public class User {
     @Builder.Default
     private String role = "ROLE_ORGANIZER";
 
+    // Incremented on logout / credential revocation to invalidate previously issued JWTs
+    @Builder.Default
+    @JsonIgnore
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    private int tokenVersion = 0;
+
     @OneToMany(mappedBy = "organizer", cascade = CascadeType.ALL, orphanRemoval = true)
     @ToString.Exclude
     @JsonIgnore
@@ -55,6 +61,6 @@ public class User {
     private LocalDateTime updatedAt;
 
     public void setName(String username) {
-        this.username=username;
+        this.username = username;
     }
 }

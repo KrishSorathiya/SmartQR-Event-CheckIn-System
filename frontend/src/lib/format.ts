@@ -55,6 +55,29 @@ export function buildFrontendEnrollUrl(eventId: number | string): string {
   return `${window.location.origin}/enroll/${eventId}`;
 }
 
+/**
+ * Validates external redirect URLs, allowing only http/https without embedded credentials.
+ */
+export function getSafeExternalUrl(rawUrl?: string | null): string | null {
+  if (!rawUrl) {
+    return null;
+  }
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      parsed.hostname.length > 0 &&
+      !parsed.username &&
+      !parsed.password
+    ) {
+      return parsed.toString();
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export async function copyToClipboard(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard && window.isSecureContext) {
@@ -81,10 +104,22 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   }
 }
 
-export function downloadCsv(filename: string, headers: string[], rows: Array<Array<string | number | boolean | null | undefined>>): void {
+export function neutralizeCsvCell(raw: string): string {
+  if (/^[=+\-@\t\r]/.test(raw)) {
+    return `'${raw}`;
+  }
+  return raw;
+}
+
+export function downloadCsv(
+  filename: string,
+  headers: string[],
+  rows: Array<Array<string | number | boolean | null | undefined>>,
+): void {
   const escapeCell = (cell: string | number | boolean | null | undefined): string => {
     const raw = cell === null || cell === undefined ? '' : String(cell);
-    const escaped = raw.replace(/"/g, '""');
+    const safe = neutralizeCsvCell(raw);
+    const escaped = safe.replace(/"/g, '""');
     return `"${escaped}"`;
   };
 

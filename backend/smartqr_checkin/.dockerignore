@@ -1,0 +1,41 @@
+# Environment & Secret Files
+.env
+.env.*
+*.env
+*.local
+*.secret
+
+# Local / profile Spring configs (do not bake into image layers)
+**/application-local.*
+**/application-dev.*
+**/application-prod.*
+**/application-staging.*
+**/application-secret*.*
+**/application-*.properties
+**/application-*.yml
+**/application-*.yaml
+*secrets*.*
+
+# Keys, Certificates & Keystores
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.truststore
+*.crt
+*.cer
+*.der
+
+# VCS, Build & IDE Metadata
+.git
+.gitignore
+.dockerignore
+target/
+logs/
+*.log
+.idea/
+.vscode/
+*.iml

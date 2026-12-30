@@ -8,14 +8,23 @@ import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import {
   getMinDateTimeLocal,
+  getSafeExternalUrl,
   toBackendLocalDateTime,
   toDateTimeLocalInput,
 } from '@/lib/format';
 import type { EventItem, EventPayload } from '@/types/api';
 
 const eventSchema = z.object({
-  title: z.string().trim().min(2, 'Event title is required (at least 2 characters)'),
-  venue: z.string().trim().min(2, 'Venue is required'),
+  title: z
+    .string()
+    .trim()
+    .min(2, 'Event title is required (at least 2 characters)')
+    .max(150, 'Event title must be 150 characters or fewer'),
+  venue: z
+    .string()
+    .trim()
+    .min(2, 'Venue is required')
+    .max(200, 'Venue must be 200 characters or fewer'),
   eventDate: z
     .string()
     .min(1, 'Event date and time is required')
@@ -26,21 +35,18 @@ const eventSchema = z.object({
       },
       { message: 'Event date cannot be in the past' },
     ),
-  description: z.string().trim().optional(),
+  description: z
+    .string()
+    .trim()
+    .max(2000, 'Description must be 2000 characters or fewer')
+    .optional(),
   redirectUrl: z
     .string()
     .trim()
+    .max(500, 'Redirect URL must be 500 characters or fewer')
     .refine(
-      (val) => {
-        if (!val) return true;
-        try {
-          const u = new URL(val);
-          return u.protocol === 'http:' || u.protocol === 'https:';
-        } catch {
-          return false;
-        }
-      },
-      { message: 'Enter a valid http:// or https:// URL' },
+      (val) => !val || Boolean(getSafeExternalUrl(val)),
+      { message: 'Enter a valid http:// or https:// URL without embedded credentials' },
     )
     .optional(),
 });

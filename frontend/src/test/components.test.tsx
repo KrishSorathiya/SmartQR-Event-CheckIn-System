@@ -118,6 +118,29 @@ describe('Core UI pages & integration flows', () => {
     expect(screen.getByText('TICKET-TEST-1234')).toBeInTheDocument();
   });
 
+  it('confirms enrollment gracefully when backend omits ticketPayload from HTTP response', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(publicService, 'enrollAttendee').mockResolvedValue({
+      message: 'Enrollment successful! Check your email for the QR ticket.',
+      redirectUrl: 'https://chat.whatsapp.com/example',
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/enroll/:eventId" element={<EnrollPage />} />
+      </Routes>,
+      ['/enroll/8'],
+    );
+
+    await user.type(screen.getByLabelText(/full name/i), 'Jane Doe');
+    await user.type(screen.getByLabelText(/email address/i), 'jane@example.com');
+    await user.click(screen.getByRole('button', { name: /enroll & get qr ticket/i }));
+
+    expect(await screen.findByText('Registration Confirmed')).toBeInTheDocument();
+    expect(screen.getByText(/queued for delivery/i)).toBeInTheDocument();
+    expect(screen.getByText(/chat\.whatsapp\.com/i)).toBeInTheDocument();
+  });
+
   it('redirects unauthenticated users from ProtectedRoute to /login', async () => {
     renderWithProviders(
       <Routes>

@@ -83,7 +83,7 @@ Staff scans QR at door  →  System marks attendee present  →  Live dashboard 
 
 ### 📧 Email Ticketing
 - Async HTML email delivery (non-blocking, uses `@Async`)
-- Embedded QR code image via [quickchart.io](https://quickchart.io)
+- Embedded QR code PNG generated locally with ZXing (inline CID attachment — ticket tokens never leave the server)
 - Professional ticket layout with event name, attendee name, QR code, and fallback ticket ID
 - Gmail SMTP with TLS support
 
@@ -279,7 +279,7 @@ smartqr_checkin/
 | `GET` | `/api/organizer/events/{eventId}/attendees` | All attendees |
 | `GET` | `/api/organizer/events/{eventId}/attendees/present` | Present attendees |
 | `GET` | `/api/organizer/events/{eventId}/stats` | Live count |
-| `POST` | `/api/organizer/scan-ticket?ticketPayload=TICKET-xxx` | Verify & check-in ticket |
+| `POST` | `/api/organizer/scan-ticket` | Verify & check-in ticket (JSON body: `{"ticketPayload":"TICKET-xxx"}`) |
 
 ### Public — `/api/public` (No Auth)
 
@@ -335,7 +335,7 @@ Content-Type: application/json
 ```json
 {
   "username": "Admin",
-  "password": "admin123"
+  "password": "<your-admin-password>"
 }
 ```
 
@@ -710,10 +710,10 @@ spring.mail.password=your-app-specific-password
 
 # JWT
 jwt.secret=your-256-bit-secret-key-here
-jwt.expiration-ms=36000000
+jwt.expiration-ms=3600000
 ```
 
-> ⚠️ Never commit real credentials. Use environment variables or a `.env` file in production.
+> ⚠️ Never commit real credentials. Use environment variables or an ignored `application-local.properties` file in production.
 
 ### 3. Build & Run
 
@@ -724,17 +724,11 @@ mvn spring-boot:run
 
 The app starts at `http://localhost:8080`
 
-### 4. Default Admin Credentials
+### 4. Initial Admin Bootstrap
 
-On first startup, a default admin is auto-created:
+Set `ADMIN_USERNAME`, `ADMIN_EMAIL`, and a strong `ADMIN_PASSWORD` (12+ characters recommended) as environment variables on first startup to seed an admin account. If unset, seeding is skipped automatically.
 
-```
-Username: Admin
-Email:    admin@gmail.com
-Password: admin123
-```
-
-> Change these immediately in production.
+> Remove or rotate the bootstrap password after initial setup.
 
 ---
 
@@ -792,7 +786,7 @@ All other routes       → Require authentication
 | Security | Spring Security, JWT (jjwt 0.11.5) |
 | Database | MySQL 8, Spring Data JPA, Hibernate |
 | Email | Spring Mail, Gmail SMTP |
-| QR Generation | Google ZXing 3.5.3, quickchart.io |
+| QR Generation | Google ZXing 3.5.3 (local PNG generation, inline CID email attachment) |
 | Frontend | Vanilla HTML/CSS/JS, qrcode.js, html5-qrcode |
 | Build | Maven |
 | Utilities | Lombok, Spring DevTools |

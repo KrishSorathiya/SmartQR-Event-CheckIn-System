@@ -1,10 +1,12 @@
 package com.smartqr.smartqr_checkin.controller;
 
-import com.smartqr.smartqr_checkin.Entity.Attendee;
-import com.smartqr.smartqr_checkin.Entity.Event;
-import com.smartqr.smartqr_checkin.Entity.User;
-import com.smartqr.smartqr_checkin.repository.UserRepository;
+import com.smartqr.smartqr_checkin.dto.AttendeeResponse;
+import com.smartqr.smartqr_checkin.dto.EventRequest;
+import com.smartqr.smartqr_checkin.dto.EventResponse;
+import com.smartqr.smartqr_checkin.dto.ScanTicketRequest;
+import com.smartqr.smartqr_checkin.dto.UserResponse;
 import com.smartqr.smartqr_checkin.service.EventService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -20,116 +22,68 @@ public class OrganizerController {
     @Autowired
     private EventService eventService;
 
-    @Autowired
-    private UserRepository userRepository;
-
     // ─── PROFILE ─────────────────────────────────────────────────────────────
 
-    // GET /api/organizer/profile
     @GetMapping("/profile")
-    public ResponseEntity<?> getProfile(Authentication authentication) {
-        try {
-            User user = userRepository.findByUsername(authentication.getName())
-                    .orElseThrow(() -> new RuntimeException("User not found."));
-            return ResponseEntity.ok(user);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
+    public ResponseEntity<UserResponse> getProfile(Authentication authentication) {
+        return ResponseEntity.ok(eventService.getProfile(authentication.getName()));
     }
 
     // ─── EVENT CRUD ───────────────────────────────────────────────────────────
 
-    // POST /api/organizer/events
     @PostMapping("/events")
-    public ResponseEntity<?> createEvent(@RequestBody Event event, Authentication authentication) {
-        try {
-            Event created = eventService.createEvent(event, authentication.getName());
-            return ResponseEntity.ok(created);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
+    public ResponseEntity<EventResponse> createEvent(@Valid @RequestBody EventRequest request,
+                                                     Authentication authentication) {
+        return ResponseEntity.ok(eventService.createEvent(request, authentication.getName()));
     }
 
-    // PUT /api/organizer/events/{id}
     @PutMapping("/events/{id}")
-    public ResponseEntity<?> updateEvent(@PathVariable Long id,
-                                         @RequestBody Event event,
-                                         Authentication authentication) {
-        try {
-            Event updated = eventService.updateEvent(id, event, authentication.getName());
-            return ResponseEntity.ok(updated);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
+    public ResponseEntity<EventResponse> updateEvent(@PathVariable Long id,
+                                                     @Valid @RequestBody EventRequest request,
+                                                     Authentication authentication) {
+        return ResponseEntity.ok(eventService.updateEvent(id, request, authentication.getName()));
     }
 
-    // DELETE /api/organizer/events/{id}
     @DeleteMapping("/events/{id}")
-    public ResponseEntity<?> deleteEvent(@PathVariable Long id, Authentication authentication) {
-        try {
-            String result = eventService.deleteOwnEvent(id, authentication.getName());
-            return ResponseEntity.ok(Map.of("message", result));
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
+    public ResponseEntity<Map<String, String>> deleteEvent(@PathVariable Long id,
+                                                           Authentication authentication) {
+        return ResponseEntity.ok(Map.of("message", eventService.deleteOwnEvent(id, authentication.getName())));
     }
 
-    // GET /api/organizer/events
     @GetMapping("/events")
-    public ResponseEntity<?> getMyEvents(Authentication authentication) {
-        try {
-            List<Event> events = eventService.getMyEvents(authentication.getName());
-            return ResponseEntity.ok(events);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
+    public ResponseEntity<List<EventResponse>> getMyEvents(Authentication authentication) {
+        return ResponseEntity.ok(eventService.getMyEvents(authentication.getName()));
     }
 
     // ─── ATTENDEE VIEWS ───────────────────────────────────────────────────────
 
-    // GET /api/organizer/events/{eventId}/attendees
     @GetMapping("/events/{eventId}/attendees")
-    public ResponseEntity<?> getAllAttendees(@PathVariable Long eventId, Authentication authentication) {
-        try {
-            List<Attendee> attendees = eventService.getAllAttendeesForOrganizer(eventId, authentication.getName());
-            return ResponseEntity.ok(attendees);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
+    public ResponseEntity<List<AttendeeResponse>> getAllAttendees(@PathVariable Long eventId,
+                                                                  Authentication authentication) {
+        return ResponseEntity.ok(eventService.getAllAttendeesForOrganizer(eventId, authentication.getName()));
     }
 
-    // GET /api/organizer/events/{eventId}/attendees/present
     @GetMapping("/events/{eventId}/attendees/present")
-    public ResponseEntity<?> getPresentAttendees(@PathVariable Long eventId, Authentication authentication) {
-        try {
-            List<Attendee> attendees = eventService.getPresentAttendeesForOrganizer(eventId, authentication.getName());
-            return ResponseEntity.ok(attendees);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
+    public ResponseEntity<List<AttendeeResponse>> getPresentAttendees(@PathVariable Long eventId,
+                                                                      Authentication authentication) {
+        return ResponseEntity.ok(eventService.getPresentAttendeesForOrganizer(eventId, authentication.getName()));
     }
 
-    // GET /api/organizer/events/{eventId}/stats
     @GetMapping("/events/{eventId}/stats")
-    public ResponseEntity<?> getAttendanceStats(@PathVariable Long eventId, Authentication authentication) {
-        try {
-            long count = eventService.getLiveAttendanceCountForOrganizer(eventId, authentication.getName());
-            return ResponseEntity.ok(Map.of("presentCount", count));
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
+    public ResponseEntity<Map<String, Long>> getAttendanceStats(@PathVariable Long eventId,
+                                                                Authentication authentication) {
+        long count = eventService.getLiveAttendanceCountForOrganizer(eventId, authentication.getName());
+        return ResponseEntity.ok(Map.of("presentCount", count));
     }
 
     // ─── QR SCAN ─────────────────────────────────────────────────────────────
 
-    // POST /api/organizer/scan-ticket?ticketPayload=TICKET-xxx
+    // POST /api/organizer/scan-ticket — JSON body keeps secret ticket payloads out of URL/proxy logs
     @PostMapping("/scan-ticket")
-    public ResponseEntity<String> scanTicket(@RequestParam String ticketPayload, Authentication authentication) {
-        try {
-            String result = eventService.verifyAndCheckInTicketForOrganizer(ticketPayload, authentication.getName());
-            return ResponseEntity.ok(result);
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        }
+    public ResponseEntity<String> scanTicket(@Valid @RequestBody ScanTicketRequest request,
+                                             Authentication authentication) {
+        return ResponseEntity.ok(
+                eventService.verifyAndCheckInTicketForOrganizer(request.ticketPayload(), authentication.getName())
+        );
     }
 }

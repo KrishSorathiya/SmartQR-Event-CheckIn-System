@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { ArrowLeft, CheckCircle2, ExternalLink, Mail, QrCode, Ticket } from 'lucide-react';
 import { publicService } from '@/services/publicService';
 import { extractErrorMessage } from '@/lib/apiClient';
+import { getSafeExternalUrl } from '@/lib/format';
 import type { EnrollResponse } from '@/types/api';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -18,26 +19,19 @@ const enrollSchema = z.object({
     .number({ invalid_type_error: 'Enter a valid numeric Event ID' })
     .int('Event ID must be a whole number')
     .positive('Event ID must be greater than 0'),
-  fullName: z.string().trim().min(2, 'Full name is required'),
-  email: z.string().trim().email('Enter a valid email address'),
+  fullName: z
+    .string()
+    .trim()
+    .min(2, 'Full name is required')
+    .max(120, 'Full name must be 120 characters or fewer'),
+  email: z
+    .string()
+    .trim()
+    .email('Enter a valid email address')
+    .max(254, 'Email must be 254 characters or fewer'),
 });
 
 type EnrollFormValues = z.infer<typeof enrollSchema>;
-
-function getSafeExternalUrl(rawUrl?: string | null): string | null {
-  if (!rawUrl) {
-    return null;
-  }
-  try {
-    const parsed = new URL(rawUrl.trim());
-    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-      return parsed.toString();
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
 
 export function EnrollPage() {
   const { eventId: routeEventId } = useParams<{ eventId?: string }>();
@@ -131,32 +125,39 @@ export function EnrollPage() {
                   <p className="mt-1 text-sm text-slate-600">{result.response.message}</p>
                 </div>
 
-                <QRCodeCard
-                  value={result.response.ticketPayload}
-                  title={`Pass for ${result.fullName}`}
-                  subtitle={`Event #${result.eventId} • Present this QR code at the entrance`}
-                  fileName={`ticket-event-${result.eventId}`}
-                />
+                {result.response.ticketPayload ? (
+                  <QRCodeCard
+                    value={result.response.ticketPayload}
+                    title={`Pass for ${result.fullName}`}
+                    subtitle={`Event #${result.eventId} • Present this QR code at the entrance`}
+                    fileName={`ticket-event-${result.eventId}`}
+                  />
+                ) : null}
 
                 <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
                   <Mail className="h-4 w-4 shrink-0 text-brand-600" />
                   <span>
-                    A copy of this QR ticket has been queued for delivery to{' '}
+                    {result.response.ticketPayload ? 'A copy of this QR ticket has been queued for delivery to ' : 'Your unique QR ticket has been queued for delivery to '}
                     <strong className="text-slate-900">{result.email}</strong>.
                   </span>
                 </div>
 
-                {getSafeExternalUrl(result.response.redirectUrl) ? (
-                  <a
-                    href={getSafeExternalUrl(result.response.redirectUrl)!}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
-                  >
-                    <span>Continue to Event Community / Link</span>
-                    <ExternalLink className="h-4 w-4" />
-                  </a>
-                ) : null}
+                {(() => {
+                  const safeUrl = getSafeExternalUrl(result.response.redirectUrl);
+                  if (!safeUrl) return null;
+                  const hostname = new URL(safeUrl).hostname;
+                  return (
+                    <a
+                      href={safeUrl}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
+                    >
+                      <span>Continue to {hostname} (External Link)</span>
+                      <ExternalLink className="h-4 w-4" />
+                    </a>
+                  );
+                })()}
 
                 <Button variant="outline" className="w-full" onClick={handleRegisterAnother}>
                   Enroll Another Attendee

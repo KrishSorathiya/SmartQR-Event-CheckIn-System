@@ -38,8 +38,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }));
 
   const logout = useCallback(() => {
+    const currentToken = getStoredToken();
     clearStoredToken();
     queryClient.clear();
+    if (currentToken && !isJwtExpired(currentToken)) {
+      void authService.logout(currentToken);
+    }
     setState({
       isLoading: false,
       isAuthenticated: false,

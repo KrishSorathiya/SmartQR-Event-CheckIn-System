@@ -47,6 +47,18 @@ export const authService = {
     return message;
   },
 
+  async logout(token?: string | null): Promise<void> {
+    try {
+      await apiClient.post(
+        '/api/auth/logout',
+        null,
+        token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
+      );
+    } catch {
+      // Best-effort server-side revocation; local session is always cleared immediately.
+    }
+  },
+
   async resolveSession(token: string): Promise<ResolvedSession> {
     if (!token || isJwtExpired(token)) {
       throw new ApiError('Session expired. Please sign in again.', 401);

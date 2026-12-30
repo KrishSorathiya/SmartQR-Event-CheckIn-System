@@ -2,6 +2,8 @@ export interface JwtClaims {
   sub?: string;
   iat?: number;
   exp?: number;
+  iss?: string;
+  aud?: string | string[];
 }
 
 export function parseJwtClaims(token: string): JwtClaims | null {
@@ -26,8 +28,9 @@ export function parseJwtClaims(token: string): JwtClaims | null {
 
 export function isJwtExpired(token: string, skewSeconds = 5): boolean {
   const claims = parseJwtClaims(token);
-  if (!claims || typeof claims.exp !== 'number') {
-    return false;
+  // Fail closed when token is malformed or lacks a numeric expiration claim.
+  if (!claims || typeof claims.exp !== 'number' || !Number.isFinite(claims.exp)) {
+    return true;
   }
   const nowSeconds = Math.floor(Date.now() / 1000);
   return claims.exp <= nowSeconds + skewSeconds;

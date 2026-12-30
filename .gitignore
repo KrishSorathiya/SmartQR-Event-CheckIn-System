@@ -16,7 +16,13 @@
 application-local.*
 application-dev.*
 application-prod.*
+application-staging.*
 application-secret*.*
+application-*.properties
+application-*.yml
+application-*.yaml
+!application.properties.example
+!**/src/main/resources/application.properties
 *secrets*.properties
 *secrets*.yml
 *secrets*.yaml

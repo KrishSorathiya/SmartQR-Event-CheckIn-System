@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiClient, clearStoredToken, getStoredToken, setStoredToken } from '@/lib/apiClient';
 import { isJwtExpired, parseJwtClaims } from '@/lib/jwt';
+import { getSafeExternalUrl, neutralizeCsvCell } from '@/lib/format';
 import { authService } from '@/services/authService';
 import { organizerService } from '@/services/organizerService';
 import { adminService } from '@/services/adminService';
@@ -29,8 +30,30 @@ describe('JWT helpers', () => {
     expect(isJwtExpired(token)).toBe(true);
   });
 
-  it('handles malformed tokens safely', () => {
+  it('handles malformed tokens safely and fails closed when exp is missing', () => {
     expect(parseJwtClaims('not-a-jwt')).toBeNull();
+    expect(isJwtExpired('not-a-jwt')).toBe(true);
+    const noExpToken = makeToken({ sub: 'krish_org' });
+    expect(isJwtExpired(noExpToken)).toBe(true);
+  });
+});
+
+describe('Security format helpers', () => {
+  it('validates external redirect URLs safely', () => {
+    expect(getSafeExternalUrl('https://chat.whatsapp.com/example')).toBe(
+      'https://chat.whatsapp.com/example',
+    );
+    expect(getSafeExternalUrl('javascript:alert(1)')).toBeNull();
+    expect(getSafeExternalUrl('https://user:pass@example.com/path')).toBeNull();
+    expect(getSafeExternalUrl('ftp://example.com')).toBeNull();
+  });
+
+  it('neutralizes CSV formula injection characters', () => {
+    expect(neutralizeCsvCell('=SUM(A1:A2)')).toBe("'=SUM(A1:A2)");
+    expect(neutralizeCsvCell('+cmd|calc')).toBe("'+cmd|calc");
+    expect(neutralizeCsvCell('-1+1')).toBe("'-1+1");
+    expect(neutralizeCsvCell('@HYPERLINK("https://evil")')).toBe("'@HYPERLINK(\"https://evil\")");
+    expect(neutralizeCsvCell('Alice Smith')).toBe('Alice Smith');
   });
 });
 
@@ -132,16 +155,17 @@ describe('Domain API services', () => {
     vi.restoreAllMocks();
   });
 
-  it('calls organizer scan-ticket with query param and text responseType', async () => {
+  it('calls organizer scan-ticket with JSON body and text responseType', async () => {
     const postSpy = vi
       .spyOn(apiClient, 'post')
       .mockResolvedValue({ data: 'Access Granted: Krish Sorathiya' });
 
     const res = await organizerService.scanTicket('TICKET-ABC');
-    expect(postSpy).toHaveBeenCalledWith('/api/organizer/scan-ticket', null, {
-      params: { ticketPayload: 'TICKET-ABC' },
-      responseType: 'text',
-    });
+    expect(postSpy).toHaveBeenCalledWith(
+      '/api/organizer/scan-ticket',
+      { ticketPayload: 'TICKET-ABC' },
+      { responseType: 'text' },
+    );
     expect(res).toBe('Access Granted: Krish Sorathiya');
   });
 

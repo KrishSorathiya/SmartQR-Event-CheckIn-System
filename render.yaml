@@ -5,6 +5,7 @@ services:
     rootDir: backend/smartqr_checkin
     dockerfilePath: ./Dockerfile
     plan: free
+    healthCheckPath: /api/public/health
     envVars:
       - key: DB_URL
         sync: false
@@ -12,12 +13,17 @@ services:
         sync: false
       - key: DB_PASSWORD
         sync: false
+      # Switch to "validate" once Flyway/Liquibase migrations are configured.
       - key: JPA_DDL_AUTO
         value: update
       - key: JWT_SECRET
         generateValue: true
       - key: JWT_EXPIRATION_MS
         value: "3600000"
+      - key: JWT_ISSUER
+        value: smartqr-checkin
+      - key: JWT_AUDIENCE
+        value: smartqr-checkin-clients
       - key: MAIL_HOST
         value: smtp.gmail.com
       - key: MAIL_PORT
@@ -38,6 +44,8 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      - key: ENROLLMENT_RETURN_TICKET
+        value: "false"
 
   - type: web
     name: smartqr-frontend
@@ -45,6 +53,22 @@ services:
     rootDir: frontend
     buildCommand: npm ci && npm run build
     staticPublishPath: dist
+    headers:
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: "camera=(self), microphone=(), geolocation=()"
     routes:
       - type: rewrite
         source: /*
