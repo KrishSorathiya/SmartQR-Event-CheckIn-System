@@ -10,7 +10,7 @@ COPY src ./src
 # Integration tests require a configured DB and JWT_SECRET; run unit/security tests in CI.
 RUN mvn clean package -DskipTests -B
 
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
