@@ -126,6 +126,7 @@ export function RegisterPage() {
                 type="password"
                 autoComplete="new-password"
                 placeholder="At least 8 characters"
+                maxLength={72}
                 required
                 error={errors.password?.message}
                 {...register('password')}
@@ -136,6 +137,7 @@ export function RegisterPage() {
                 type="password"
                 autoComplete="new-password"
                 placeholder="Re-enter your password"
+                maxLength={72}
                 required
                 error={errors.confirmPassword?.message}
                 {...register('confirmPassword')}

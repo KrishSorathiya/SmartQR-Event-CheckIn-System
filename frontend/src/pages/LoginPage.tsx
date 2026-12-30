@@ -116,6 +116,7 @@ export function LoginPage() {
                 type="password"
                 autoComplete="current-password"
                 placeholder="Enter your password"
+                maxLength={72}
                 required
                 error={errors.password?.message}
                 {...register('password')}

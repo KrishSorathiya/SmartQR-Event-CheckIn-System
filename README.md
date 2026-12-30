@@ -114,7 +114,7 @@ Staff scans QR at door  →  System marks attendee present  →  Live dashboard 
       │                          │                             │
       ▼                          │                             │
  QR Code Generated               │                             │
- (links to enroll.html)          │                             │
+ (React /enroll/:eventId)     │                             │
       │                          │                             │
       ▼                          ▼                             │
  Share QR / Link ──────► Open Enrollment Form                  │
@@ -138,7 +138,8 @@ Staff scans QR at door  →  System marks attendee present  →  Live dashboard 
                                                     or USB scanner
                                                                │
                                                                ▼
-                                              POST /api/admin/scan-ticket
+                                              POST /api/organizer/scan-ticket
+                                              { "ticketPayload": "TICKET-..." }
                                                                │
                                                     ┌──────────┴──────────┐
                                                     ▼                     ▼
@@ -174,8 +175,8 @@ Staff scans QR at door  →  System marks attendee present  →  Live dashboard 
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│                     Frontend (Static HTML)               │
-│  admin-login  │  admin-dashboard  │  admin-scanner  │  enroll │
+│             Frontend (React + TypeScript + Vite)         │
+│    Login   │   Organizer Dashboard   │   Admin   │ Enroll│
 └───────────────────────────┬─────────────────────────────┘
                             │ HTTP / REST
 ┌───────────────────────────▼─────────────────────────────┐
@@ -208,37 +209,36 @@ Staff scans QR at door  →  System marks attendee present  →  Live dashboard 
 smartqr_checkin/
 ├── src/main/java/com/smartqr/smartqr_checkin/
 │   ├── config/
-│   │   └── AdminInitializer.java       # Seeds default admin on startup
+│   │   └── AdminInitializer.java       # Optional env-based admin bootstrap
 │   ├── controller/
-│   │   ├── AuthController.java         # /api/auth — login & register
+│   │   ├── AuthController.java         # /api/auth — login, register & logout
 │   │   ├── AdminController.java        # /api/admin — admin-only routes
 │   │   ├── OrganizerController.java    # /api/organizer — organizer routes
-│   │   └── PublicController.java       # /api/public — attendee enrollment
+│   │   └── PublicController.java       # /api/public — health & enrollment
+│   ├── dto/                            # Validated request/response DTOs
 │   ├── Entity/
-│   │   ├── User.java                   # Admin / Organizer
+│   │   ├── User.java                   # Admin / Organizer (with tokenVersion)
 │   │   ├── Event.java                  # Event with registration URL
-│   │   └── Attendee.java              # Attendee with QR ticket payload
+│   │   └── Attendee.java               # Attendee with QR ticket payload
+│   ├── exception/
+│   │   ├── ApiException.java
+│   │   └── GlobalExceptionHandler.java # Sanitized REST error responses
 │   ├── repository/
 │   │   ├── UserRepository.java
 │   │   ├── EventRepository.java
 │   │   └── AttendeeRepository.java
 │   ├── security/
-│   │   ├── SecurityConfig.java         # Route protection & JWT filter setup
-│   │   └── JwtFilter.java             # Bearer token extraction & validation
+│   │   ├── SecurityConfig.java         # Route protection, headers & CORS
+│   │   ├── RateLimitFilter.java        # Per-IP rate limiting
+│   │   └── JwtFilter.java              # Bearer token & tokenVersion check
 │   └── service/
-│       ├── AuthService.java            # Registration & login logic
-│       ├── EventService.java           # Core business logic
-│       ├── EmailService.java           # Async HTML email with QR
-│       ├── JwtService.java             # Token generation & validation
+│       ├── AuthService.java            # Registration, login & logout revocation
+│       ├── EventService.java           # Core business logic (atomic check-in)
+│       ├── EmailService.java           # Async HTML email with inline ZXing QR
+│       ├── JwtService.java             # HS256 JWT (iss, aud, ver, jti)
 │       └── CustomUserDetailsService.java
 ├── src/main/resources/
-│   ├── application.properties
-│   └── static/
-│       ├── admin-login.html
-│       ├── admin-dashboard.html
-│       ├── admin-scanner.html
-│       ├── admin_register.html
-│       └── enroll.html
+│   └── application.properties          # Environment-variable-only config
 └── pom.xml
 ```
 
@@ -246,12 +246,13 @@ smartqr_checkin/
 
 ## 🔌 API Reference
 
-### Auth — `/api/auth` (Public)
+### Auth — `/api/auth`
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/api/auth/register` | Register a new organizer |
-| `POST` | `/api/auth/login` | Login, returns JWT token |
+| Method | Endpoint | Access | Description |
+|--------|----------|--------|-------------|
+| `POST` | `/api/auth/register` | Public | Register a new organizer |
+| `POST` | `/api/auth/login` | Public | Login, returns JWT token |
+| `POST` | `/api/auth/logout` | Authenticated | Revokes all active JWTs for the current user |
 
 ### Admin — `/api/admin` (Requires `ROLE_ADMIN`)
 
@@ -265,7 +266,6 @@ smartqr_checkin/
 | `GET` | `/api/admin/events/{eventId}/attendees` | All attendees for event |
 | `GET` | `/api/admin/events/{eventId}/attendees/present` | Checked-in attendees only |
 | `GET` | `/api/admin/events/{eventId}/stats` | Live attendance count |
-| `POST` | `/api/admin/scan-ticket?ticketPayload=TICKET-xxx` | Scan & verify ticket |
 
 ### Organizer — `/api/organizer` (Requires `ROLE_ORGANIZER`)
 
@@ -285,6 +285,7 @@ smartqr_checkin/
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
+| `GET` | `/api/public/health` | Liveness health check |
 | `POST` | `/api/public/events/{eventId}/enroll` | Attendee self-enrollment |
 
 ---
@@ -476,11 +477,16 @@ Content-Type: application/json
 
 ---
 
-### 7. Scan Ticket at Door (Admin)
+### 7. Scan Ticket at Door (Organizer)
 
 ```
-POST /api/admin/scan-ticket?ticketPayload=TICKET-A1B2C3D4-E5F6-7890-ABCD-EF1234567890
-Authorization: Bearer <admin_token>
+POST /api/organizer/scan-ticket
+Authorization: Bearer <organizer_token>
+Content-Type: application/json
+
+{
+  "ticketPayload": "TICKET-A1B2C3D4-E5F6-7890-ABCD-EF1234567890"
+}
 ```
 
 **Response `200 OK` (first scan):**
@@ -488,14 +494,18 @@ Authorization: Bearer <admin_token>
 Access Granted: Krish Sorathiya
 ```
 
-**Response `400 Bad Request` (already scanned):**
-```
-Ticket already scanned at 2026-12-15T10:45:23
+**Response `409 Conflict` (already scanned):**
+```json
+{
+  "error": "Ticket already scanned at 2026-12-15T10:45:23"
+}
 ```
 
-**Response `400 Bad Request` (invalid ticket):**
-```
-Invalid Ticket.
+**Response `404 Not Found` (invalid ticket):**
+```json
+{
+  "error": "Invalid Ticket."
+}
 ```
 
 ---
@@ -752,29 +762,35 @@ Set `ADMIN_USERNAME`, `ADMIN_EMAIL`, and a strong `ADMIN_PASSWORD` (12+ characte
 
 ---
 
-## 🖥️ Frontend Pages
+## 🖥️ Frontend Pages (React App)
 
-| Page | URL | Description |
-|------|-----|-------------|
-| Admin Login | `/admin-login.html` | Login portal for admin/organizer |
-| Admin Dashboard | `/admin-dashboard.html` | Create events, view live attendance |
-| Door Scanner | `/admin-scanner.html` | Camera + USB QR scanner for check-in |
-| Attendee Enrollment | `/enroll.html?eventId={id}` | Public registration form |
+| Page | Route | Description |
+|------|-------|-------------|
+| Login | `/login` | Sign-in portal for admins & organizers |
+| Register | `/register` | Organizer self-registration |
+| Organizer Dashboard | `/organizer` | Create/manage events & view live attendance |
+| Door Scanner | `/organizer/scanner` | Camera + USB QR scanner for check-in |
+| Admin Console | `/admin` | Manage organizers, events & attendance |
+| Attendee Enrollment | `/enroll/:eventId` | Public registration form |
 
 ---
 
 ## 🔒 Security Model
 
 ```
-Public Routes          → /api/auth/**, /api/public/**
+Public Routes          → POST /api/auth/login, POST /api/auth/register,
+                         POST /api/public/events/*/enroll, GET /api/public/health
+Authenticated Routes   → POST /api/auth/logout
 ROLE_ADMIN Routes      → /api/admin/**
 ROLE_ORGANIZER Routes  → /api/organizer/**
 All other routes       → Require authentication
 ```
 
-- Tokens are passed as `Authorization: Bearer <token>` header
-- Tokens expire after 1 hour (configurable via `jwt.expiration-ms`)
-- Organizers are scoped to their own events — cross-organizer access is blocked at the service layer
+- Tokens are passed as `Authorization: Bearer <token>` header (HS256, `iss`/`aud`/`ver`/`jti` claims)
+- Tokens expire after 1 hour (configurable via `jwt.expiration-ms`) and are revoked server-side on logout via `tokenVersion`
+- Organizers are scoped to their own events; cross-organizer access and double check-ins are blocked atomically
+- Per-IP rate limiting protects login, registration, enrollment, and scan endpoints
+- QR images are generated locally with ZXing and embedded as inline CID email attachments
 
 ---
 
@@ -783,12 +799,12 @@ All other routes       → Require authentication
 | Layer | Technology |
 |-------|-----------|
 | Backend | Spring Boot 3.5.10, Java 21 |
-| Security | Spring Security, JWT (jjwt 0.11.5) |
-| Database | MySQL 8, Spring Data JPA, Hibernate |
-| Email | Spring Mail, Gmail SMTP |
+| Security | Spring Security, JWT (`jjwt` 0.12.6), Bucket-free in-memory rate limiter |
+| Database | PostgreSQL (Supabase) & MySQL 8, Spring Data JPA, Hibernate |
+| Email | Spring Mail, Gmail SMTP (STARTTLS required) |
 | QR Generation | Google ZXing 3.5.3 (local PNG generation, inline CID email attachment) |
-| Frontend | Vanilla HTML/CSS/JS, qrcode.js, html5-qrcode |
-| Build | Maven |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS, `qrcode.react`, `html5-qrcode` |
+| Build | Maven & npm |
 | Utilities | Lombok, Spring DevTools |
 
 ---
@@ -837,10 +853,9 @@ Add `@CrossOrigin` to your controllers or configure a global CORS bean in `Secur
 
 - [Spring Boot](https://spring.io/projects/spring-boot) — Backend framework
 - [jjwt](https://github.com/jwtk/jjwt) — JWT library for Java
-- [Google ZXing](https://github.com/zxing/zxing) — QR code generation
+- [Google ZXing](https://github.com/zxing/zxing) — Local QR code generation
 - [html5-qrcode](https://github.com/mebjas/html5-qrcode) — Browser-based QR scanner
-- [qrcode.js](https://github.com/davidshimjs/qrcodejs) — Frontend QR rendering
-- [quickchart.io](https://quickchart.io) — QR image generation for emails
+- [qrcode.react](https://github.com/zpao/qrcode.react) — Frontend QR rendering
 - [Lombok](https://projectlombok.org) — Boilerplate reduction
 
 ---

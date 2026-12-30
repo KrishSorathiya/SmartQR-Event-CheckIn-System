@@ -15,8 +15,8 @@ import { Alert } from '@/components/ui/Alert';
 import { QRCodeCard } from '@/components/ui/QRCodeCard';
 
 const enrollSchema = z.object({
-  eventId: z.coerce
-    .number({ invalid_type_error: 'Enter a valid numeric Event ID' })
+  eventId: z
+    .number({ error: 'Enter a valid numeric Event ID' })
     .int('Event ID must be a whole number')
     .positive('Event ID must be greater than 0'),
   fullName: z
@@ -199,7 +199,7 @@ export function EnrollPage() {
                         : 'Provided by the event organizer.'
                     }
                     error={errors.eventId?.message}
-                    {...register('eventId')}
+                    {...register('eventId', { valueAsNumber: true })}
                   />
 
                   <Input
